@@ -1,1 +1,304 @@
 
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport"
+        content="width=device-width, initial-scale=1.0">
+  <title>실시간 카메라</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #111827;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+    }
+
+    .container {
+      max-width: 700px;
+      margin: 40px auto;
+      padding: 24px;
+      background: #1f2937;
+      border-radius: 18px;
+    }
+
+    h1 {
+      font-size: 26px;
+      margin-bottom: 10px;
+    }
+
+    .description {
+      color: #cbd5e1;
+      font-size: 14px;
+      margin-bottom: 24px;
+    }
+
+    .video-container {
+      width: 100%;
+      background: #000;
+      border-radius: 14px;
+      overflow: hidden;
+      aspect-ratio: 4 / 3;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    .placeholder {
+      color: #9ca3af;
+      font-size: 16px;
+    }
+
+    .buttons {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 24px;
+    }
+
+    button {
+      border: none;
+      padding: 14px 28px;
+      border-radius: 10px;
+      font-size: 16px;
+      font-weight: bold;
+      cursor: pointer;
+      color: white;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+
+    #startBtn {
+      background: #16a34a;
+    }
+
+    #stopBtn {
+      background: #dc2626;
+    }
+
+    .status {
+      margin-top: 20px;
+      padding: 14px;
+      background: #374151;
+      border-radius: 10px;
+      color: #d1d5db;
+      font-size: 14px;
+      line-height: 1.6;
+      overflow-wrap: anywhere;
+    }
+
+    .privacy {
+      margin-top: 20px;
+      color: #86efac;
+      font-size: 13px;
+      line-height: 1.7;
+    }
+  </style>
+</head>
+
+<body>
+
+  <div class="container">
+
+    <h1>📷 실시간 카메라</h1>
+
+    <p class="description">
+      버튼을 눌러 카메라를 켜거나 끌 수 있습니다.
+    </p>
+
+    <div class="video-container">
+
+      <video id="video"
+             autoplay
+             muted
+             playsinline>
+      </video>
+
+      <div id="placeholder" class="placeholder">
+        카메라가 꺼져 있습니다.
+      </div>
+
+    </div>
+
+    <div class="buttons">
+
+      <button id="startBtn">
+        카메라 켜기
+      </button>
+
+      <button id="stopBtn" disabled>
+        카메라 끄기
+      </button>
+
+    </div>
+
+    <div id="status" class="status" role="status"
+         aria-live="polite">
+      카메라 사용 대기 중
+    </div>
+
+    <div class="privacy">
+      🔒 개인정보 보호 안내<br>
+      영상과 오디오는 녹음하거나 저장하지 않습니다.<br>
+      외부 서버로 영상이나 데이터를 전송하지 않습니다.
+    </div>
+
+  </div>
+
+  <script>
+    const video = document.getElementById("video");
+    const placeholder = document.getElementById("placeholder");
+    const startBtn = document.getElementById("startBtn");
+    const stopBtn = document.getElementById("stopBtn");
+    const statusBox = document.getElementById("status");
+
+    let cameraStream = null;
+    let starting = false;
+
+    function setStatus(message) {
+      statusBox.textContent = message;
+    }
+
+    async function startCamera() {
+
+      if (starting || cameraStream) return;
+
+      starting = true;
+      startBtn.disabled = true;
+
+      setStatus("카메라 접근을 요청하고 있습니다...");
+
+      try {
+
+        if (!navigator.mediaDevices ||
+            !navigator.mediaDevices.getUserMedia) {
+          throw new Error("UNSUPPORTED");
+        }
+
+        cameraStream =
+          await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: {
+              facingMode: "user"
+            }
+          });
+
+        video.srcObject = cameraStream;
+        video.style.display = "block";
+        placeholder.style.display = "none";
+
+        await video.play();
+
+        startBtn.disabled = true;
+        stopBtn.disabled = false;
+
+        setStatus("카메라가 정상적으로 실행 중입니다.");
+
+      } catch (error) {
+
+        stopCamera(false);
+
+        let message = "카메라를 실행하지 못했습니다.";
+
+        switch (error.name) {
+
+          case "NotAllowedError":
+          case "PermissionDeniedError":
+            message =
+              "카메라 접근이 거부되었습니다. 브라우저 설정에서 카메라 권한을 허용해주세요.";
+            break;
+
+          case "NotFoundError":
+          case "DevicesNotFoundError":
+            message =
+              "사용 가능한 카메라를 찾을 수 없습니다.";
+            break;
+
+          case "NotReadableError":
+          case "TrackStartError":
+            message =
+              "카메라가 다른 프로그램에서 사용 중이거나 접근할 수 없습니다.";
+            break;
+
+          case "OverconstrainedError":
+            message =
+              "요청한 카메라 설정을 사용할 수 없습니다.";
+            break;
+
+          case "UNSUPPORTED":
+            message =
+              "이 브라우저에서는 카메라 기능을 지원하지 않거나 HTTPS 환경이 아닙니다.";
+            break;
+
+          default:
+            message =
+              "카메라 오류: " +
+              (error.message || error.name || "알 수 없는 오류");
+        }
+
+        setStatus(message);
+
+      } finally {
+        starting = false;
+        startBtn.disabled = !!cameraStream;
+      }
+    }
+
+    function stopCamera(showMessage = true) {
+
+      if (cameraStream) {
+
+        cameraStream.getTracks().forEach(track => {
+          track.stop();
+        });
+
+        cameraStream = null;
+      }
+
+      video.pause();
+      video.srcObject = null;
+      video.style.display = "none";
+
+      placeholder.style.display = "block";
+
+      startBtn.disabled = false;
+      stopBtn.disabled = true;
+
+      if (showMessage) {
+        setStatus("카메라가 꺼졌습니다.");
+      }
+    }
+
+    startBtn.addEventListener("click", startCamera);
+
+    stopBtn.addEventListener("click", () => {
+      stopCamera(true);
+    });
+
+    // 페이지를 떠날 때 카메라 종료
+    window.addEventListener("pagehide", () => {
+      stopCamera(false);
+    });
+
+  </script>
+
+</body>
+</html>
+
